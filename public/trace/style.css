@@ -250,6 +250,10 @@ button.stat:active { transform: translateY(2px); box-shadow: 0 2px 0 rgba(58, 63
 }
 .thumb .dot { fill: var(--ink); stroke: none; }
 .thumb .line { fill: none; }
+/* Letters and numbers (letters.js): writing lines and a quarter-size picture. */
+.thumb .rule { display: none; }
+.thumb .pic path, .thumb .pic circle, .thumb .pic ellipse { stroke-width: 100; }
+.thumb .pic .dot { stroke: none; }
 
 .card.labelled { padding: 10% 14% 4%; display: flex; flex-direction: column; text-decoration: none; }
 .card.labelled svg { flex: 1; min-height: 0; }
@@ -320,6 +324,10 @@ html:has(#draw:not([hidden])), html:has(#draw:not([hidden])) body { overflow: hi
 }
 .guide .dot { fill: var(--guide); stroke: none; }
 .guide .line { fill: none; }
+.guide .rule { fill: none; stroke: #e6e9ef; stroke-width: 5; stroke-dasharray: none; }
+.guide .pic path, .guide .pic circle, .guide .pic ellipse { stroke: #8a91a0; stroke-width: 55; stroke-dasharray: none; }
+.guide .pic .dot { fill: #8a91a0; stroke: none; }
+.guide .pic .line { fill: none; }
 
 .icon-btn {
   width: var(--btn);

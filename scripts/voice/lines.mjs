@@ -16,11 +16,14 @@ globalThis.window = globalThis;
 
 const { BOOKS } = await import("../../public/trace/story.js");
 const { ANIMALS } = await import("../../public/trace/animals.js");
+const { LETTERS, NUMBERS } = await import("../../public/trace/letters.js");
 
 const animals = [...ANIMALS, { id: "mine", name: "My animal", mine: true }];
 const lines = [{ file: "end", text: "The end." }];
 // The name button under the tracing paper says the animal's name.
 for (const a of animals) lines.push({ file: `names/${a.mine ? "mine" : a.id}`, text: `${a.name}.` });
+// Letters and numbers have a name line too ("A is for apple."), no storybooks.
+for (const a of [...LETTERS, ...NUMBERS]) lines.push({ file: `names/${a.id}`, text: a.say });
 for (const book of BOOKS) {
   lines.push({ file: `${book.id}/title`, text: `${book.title}.` });
   book.pages.forEach((page, n) => {
