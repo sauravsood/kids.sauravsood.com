@@ -1,5 +1,6 @@
 import { getStroke } from "./vendor/perfect-freehand/perfect-freehand.mjs";
-import { ANIMALS, CATEGORIES, animalSvg } from "./animals.js";
+import { ANIMALS as ANIMAL_LIST, CATEGORIES as ANIMAL_GROUPS, animalSvg } from "./animals.js";
+import { LETTERS, LETTER_GROUPS, NUMBERS } from "./letters.js";
 import { AuthError, OfflineError, api, localDay, pullDrawings, pullMine, pushDrawings, pushMine, validMine } from "./sync.js";
 import { allDrawings, allMine, countDrawings, deleteDrawingRecord, deleteMineRecord, getDrawing, getMine, keepStorage, newAnimalId, newId, putDrawing, putMine } from "./local.js";
 import { NoAnimalError, photoToOutline, prepareModel } from "./photo.js";
@@ -41,6 +42,9 @@ const MY_GROUP = {
     `<circle class="dot" cx="765" cy="420" r="26"/>`,
   ],
 };
+// Everything to trace: the animals, then letters and numbers (letters.js).
+const ANIMALS = [...ANIMAL_LIST, ...LETTERS, ...NUMBERS];
+const CATEGORIES = [...ANIMAL_GROUPS, ...LETTER_GROUPS];
 const GROUPS = [...CATEGORIES, MY_GROUP];
 
 const $ = (id) => document.getElementById(id);
@@ -1037,6 +1041,7 @@ function startDrawing(animal, record = null, readOnly = false) {
   stage.setAttribute("aria-label", `Trace the ${animal.name.toLowerCase()}`);
   $("say-name-text").textContent = animal.name;
   $("say-name").setAttribute("aria-label", `Say ${animal.name.toLowerCase()}`);
+  $("animate").hidden = !!animal.abc; // storybooks star animals, not letters
   show("draw");
   layout();
 }
@@ -1178,7 +1183,7 @@ const guideImages = new Map();
 function guideImage(animal) {
   if (!guideImages.has(animal.id)) {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="256" height="256">
-      <style>path,circle,ellipse{fill:#fff;stroke:#c5cbd6;stroke-width:14;stroke-linecap:round;stroke-linejoin:round}.dot{fill:#c5cbd6;stroke:none}.line{fill:none}</style>
+      <style>path,circle,ellipse{fill:#fff;stroke:#c5cbd6;stroke-width:14;stroke-linecap:round;stroke-linejoin:round}.dot{fill:#c5cbd6;stroke:none}.line{fill:none}.rule{stroke:#eceef2;stroke-width:5}.pic *{stroke-width:60}.pic .dot{stroke:none}</style>
       ${animal.shapes.join("")}</svg>`;
     guideImages.set(animal.id, new Promise((resolve) => {
       const img = new Image();
@@ -1237,7 +1242,7 @@ function sayName() {
     nameClip = null;
     const synth = window.speechSynthesis;
     if (!synth || typeof SpeechSynthesisUtterance === "undefined") return done();
-    const u = new SpeechSynthesisUtterance(animal.name.replace(/T-rex/i, "tee rex").replace("-", " "));
+    const u = new SpeechSynthesisUtterance((animal.say || animal.name).replace(/T-rex/i, "tee rex").replace("-", " "));
     u.rate = 0.85;
     u.onend = done;
     u.onerror = done;

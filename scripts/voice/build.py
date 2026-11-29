@@ -42,6 +42,7 @@ SAY = [
     ("Pussy-cat", "pussy cat"),
     ("cock-horse", "cock horse"),
     ("Cock-Horse", "cock horse"),
+    ("A is for", "Eh is for"),  # a lone "A" is read as the word "a"
     ("“", ""),
     ("”", ""),
 ]

@@ -74,6 +74,12 @@ Apps built by someone else live in `public/<slug>/app/`, next to their landing p
 - **Offline:** the model and runtime (about 20 MB) are fetched the first time My Animals is opened online, and the service worker keeps them in their own cache (`trace-models-v1`, cache first). After that the camera works with no internet.
 - **Saving:** like drawings, My Animals are saved in IndexedDB first (database `trace-mine`, kept apart from the drawings database so it never needs an upgrade) and synced by `sync.js`: `PUT /api/mine/<id>` (newest edit wins, removals are `hidden: true`), `GET /api/mine?meta=1` and `?ids=…`. The server keeps them in the D1 table `my_animals`, up to 500 per account, and accepts only plain `<path>` shapes and JPEG photos, because shapes go into the page as SVG. Ids are `my` + 14 letters and double as animal ids in drawings.
 
+### Alphabets and Numbers (Trace)
+
+- Two more home tiles, **Alphabets** (A–Z) and **Numbers** (0–10), each opening a list like Dinosaurs. They live in `public/trace/letters.js` and are added to the animals in `app.js`, so drawings, History and sync treat them like any animal (ids `lettera`…`letterz`, `numberzero`…`numberten`).
+- A letter page has dotted centre lines for the capital and the small letter on faint writing lines (class `rule`), and a quarter-size picture in the top right (class `pic`: an animal from `animals.js` or a drawing in `OBJECTS`). A number page has the number and that many stars, hearts, balloons, apples or fish to count and trace (an empty bowl for 0).
+- The name button says "A is for apple." / "Three. Three balloons." (recorded like the animal names). Animate now is hidden on these pages, since the storybooks star animals.
+
 ### Say the name (Trace)
 
 - A pink button before **Animate now** shows the animal's name ("Cat", "Triceratops", "My animal"). Tapping it says the name in the same recorded Kokoro voice as the storybooks: `public/trace/voice/names/<animal>.mp3` (`mine.mp3` for a My Animal). These come from `scripts/voice/lines.mjs` like the rhyme lines; re-record just them with `build.py ... names/`. For a My Animal, the button says "Maya’s animal", spoken live in the same voice by the AI server (`/api/ai/say`, `public/trace/ai.js`), with `mine.mp3` when the server can't be reached. If a recording can't be loaded, the device's own voice says it.
