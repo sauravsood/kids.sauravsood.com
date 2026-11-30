@@ -858,3 +858,20 @@ html:has(#draw:not([hidden])) body { position: fixed; inset: 0; height: auto; wi
 .tips[open] summary::after { content: " \25B4"; }
 .tips p { margin: 8px 0 0; }
 .tips b { color: var(--ink); }
+
+/* ---------- Subscription ---------- */
+
+/* Locked after the free trial: faded, with a small lock in the corner. */
+.card.locked { position: relative; }
+.card.locked > svg.thumb { opacity: 0.45; }
+.card .lock {
+  position: absolute; right: 8%; bottom: 8%; width: 22%; height: 22%;
+  fill: var(--paper); stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+.paywall { width: min(460px, calc(100vw - 32px)); }
+.pay-part { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+.pay-part h2 { margin: 0; }
+.pay-lock { width: 110px; height: 110px; fill: #ffe3b8; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.pay-price { margin: 0; font-size: 28px; }
+.plan { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+#moved .note { max-width: 380px; }

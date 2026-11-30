@@ -7,6 +7,7 @@
 // /api/* requests reach this Worker (see run_worker_first in wrangler.jsonc).
 
 import { handleAi } from "./ai.js";
+import { BILLING_SCHEMA, access, countTrialTime, handleBilling, handleWebhook } from "./billing.js";
 import { FEEDBACK_SCHEMA, handleFeedback } from "./feedback.js";
 import { LISTS_SCHEMA, handleLists } from "./lists.js";
 import { APPLE, GOOGLE, TokenError, emailVerified, verifyIdToken } from "./oidc.js";
@@ -91,6 +92,14 @@ const SCHEMA = [
      created_at INTEGER NOT NULL,
      updated_at INTEGER NOT NULL,
      PRIMARY KEY (user_id, client_id))`,
+  // One-time codes that carry a sign-in from kids.sauravsood.com to Trace's
+  // own site (see hostRedirect and /api/auth/handoff). They last 2 minutes.
+  `CREATE TABLE IF NOT EXISTS handoffs (
+     code_hash TEXT PRIMARY KEY,
+     user_id INTEGER NOT NULL,
+     kid_id INTEGER NOT NULL,
+     expires_at INTEGER NOT NULL)`,
+  ...BILLING_SCHEMA,
   ...FEEDBACK_SCHEMA,
   ...LISTS_SCHEMA,
 ];
@@ -134,6 +143,8 @@ function ensureSchema(db) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    const moved = hostRedirect(request, env, url);
+    if (moved) return moved;
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
     if (url.pathname === "/api/feedback") {
       try {
@@ -184,8 +195,15 @@ async function route(request, env, url) {
       googleClientId: env.GOOGLE_CLIENT_ID || null,
       appleClientId: env.APPLE_CLIENT_ID || null,
       devLogin: env.DEV_LOGIN === "1",
+      // On kids.sauravsood.com once Trace has moved: where Trace lives now.
+      moveTo: traceMove(env, url) ? env.TRACE_ORIGIN : null,
     });
   }
+  // Stripe tells us about subscriptions here (signed, no session).
+  if (path === "/api/billing/webhook" && method === "POST") return handleWebhook(request, env, json);
+  // Arriving on Trace's own site with a code from kids.sauravsood.com: the
+  // same sign-in, so nobody has to sign in again after the move.
+  if (path === "/api/auth/handoff" && method === "GET") return takeHandoff(env, url);
   if (path === "/api/auth/google" && method === "POST") {
     const { credential } = await body(request);
     const claims = await verifyIdToken(credential, GOOGLE, { audience: env.GOOGLE_CLIENT_ID });
@@ -208,7 +226,24 @@ async function route(request, env, url) {
   const today = clientDay(request);
 
   if (path === "/api/me" && method === "GET") return json(await profile(env, user, today));
+  if (path === "/api/auth/handoff" && method === "POST") {
+    const code = randomToken();
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM handoffs WHERE expires_at < ?").bind(Date.now()),
+      env.DB.prepare("INSERT INTO handoffs (code_hash, user_id, kid_id, expires_at) VALUES (?, ?, ?, ?)")
+        .bind(await sha256(code), user.parentId, user.id, Date.now() + 120_000),
+    ]);
+    return json({ code });
+  }
+  if (path.startsWith("/api/billing/")) {
+    const res = await handleBilling(request, env, url, user, json);
+    if (res) return res;
+  }
   // Live storybook voice and photo outlines from the AI server (src/ai.js).
+  // Part of the subscription: not after the free trial has ended.
+  if (path.startsWith("/api/ai/") && (await access(env, user.parentId, user.email)).plan === "ended") {
+    return json({ error: "Subscription needed" }, 402);
+  }
   if (path.startsWith("/api/ai/")) return handleAi(request, env, path.slice(8), readCookie(request, SESSION_COOKIE));
   // Kids in the family: add one (a grown-up action, behind the sum check in
   // the app) or pick which one is using this device.
@@ -252,9 +287,11 @@ async function route(request, env, url) {
            ON CONFLICT (user_id, client_id) DO UPDATE SET seconds = seconds + excluded.seconds, updated_at = excluded.updated_at`)
           .bind(user.id, String(session.id), day, startedAt, s, Date.now()));
       }
+      const trial = countTrialTime(env, user.parentId, s);
+      if (trial) writes.push(trial);
       await env.DB.batch(writes);
     }
-    return json(await stats(env, user.id, today));
+    return json({ ...(await stats(env, user.id, today)), access: await access(env, user.parentId, user.email) });
   }
 
   // Time spent, for the read-only history: day totals, newest first, and the
@@ -460,14 +497,72 @@ async function signIn(env, sub, email, verified) {
   }
   // Start with the child picked last time (on any device).
   const kid = (user.last_kid && await familyKid(env, user.id, user.last_kid)) || user;
+  const setCookie = await startSession(env, user.id, kid.id);
+  return { user: { id: kid.id, kid_name: kid.kid_name, email: user.email, parentId: user.id }, setCookie };
+}
+
+// A new session for this grown-up, with `kidId` picked. Returns its cookie.
+async function startSession(env, parentId, kidId) {
+  const now = Date.now();
   const token = randomToken();
   const maxAge = SESSION_DAYS * 86400;
-  await db.batch([
-    db.prepare("DELETE FROM sessions WHERE user_id = ? AND expires_at < ?").bind(user.id, now),
-    db.prepare("INSERT INTO sessions (token_hash, user_id, kid_id, expires_at) VALUES (?, ?, ?, ?)")
-      .bind(await sha256(token), user.id, kid.id, now + maxAge * 1000),
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM sessions WHERE user_id = ? AND expires_at < ?").bind(parentId, now),
+    env.DB.prepare("INSERT INTO sessions (token_hash, user_id, kid_id, expires_at) VALUES (?, ?, ?, ?)")
+      .bind(await sha256(token), parentId, kidId, now + maxAge * 1000),
   ]);
-  return { user: { id: kid.id, kid_name: kid.kid_name, email: user.email, parentId: user.id }, setCookie: cookie(token, maxAge) };
+  return cookie(token, maxAge);
+}
+
+// ---------- Trace's own site ----------
+//
+// Trace lives at TRACE_ORIGIN (https://trace.sauravsood.com/trace/) once that
+// var is set; the same Worker, database and files serve both sites.
+//  - On Trace's site, / goes to /trace/, and the hub's other pages go back to
+//    kids.sauravsood.com. Trace, /api, /shared and /feedback are served here.
+//  - On kids.sauravsood.com, opening anything under /trace goes to the same
+//    address on Trace's site. Someone who is signed in gets the page once
+//    more instead: Trace sends what's still on the device, then moves over
+//    with a one-time code (/api/auth/handoff) so they stay signed in.
+// Redirects are 302 (not cached), so unsetting TRACE_ORIGIN undoes the move.
+function traceMove(env, url) {
+  if (!env.TRACE_ORIGIN || !env.KIDS_ORIGIN) return false;
+  return url.host === new URL(env.KIDS_ORIGIN).host && url.host !== new URL(env.TRACE_ORIGIN).host;
+}
+
+function hostRedirect(request, env, url) {
+  if (!env.TRACE_ORIGIN || !env.KIDS_ORIGIN) return null;
+  const path = url.pathname;
+  const isTrace = path === "/trace" || path.startsWith("/trace/");
+  const to = (where) => new Response(null, { status: 302, headers: { Location: where, "Cache-Control": "no-store" } });
+  if (url.host === new URL(env.TRACE_ORIGIN).host) {
+    if (path === "/") return to(`/trace/${url.search}`);
+    if (isTrace || /^\/(api|shared|feedback)\//.test(path) || path === "/favicon.ico") return null;
+    return to(`${env.KIDS_ORIGIN}${path}${url.search}`);
+  }
+  if (traceMove(env, url) && isTrace && isNavigation(request) && !readCookie(request, SESSION_COOKIE)) {
+    return to(`${env.TRACE_ORIGIN}${path}${url.search}`);
+  }
+  return null;
+}
+
+function isNavigation(request) {
+  const mode = request.headers.get("Sec-Fetch-Mode");
+  if (mode) return mode === "navigate";
+  return request.method === "GET" && /text\/html/.test(request.headers.get("Accept") || "");
+}
+
+async function takeHandoff(env, url) {
+  const back = url.searchParams.get("to") || "/trace/";
+  const where = /^\/trace(\/[^\\]*)?$/.test(back) && !back.startsWith("//") ? back : "/trace/";
+  const headers = new Headers({ Location: where, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+  const code = url.searchParams.get("code") || "";
+  if (code) {
+    const row = await env.DB.prepare("DELETE FROM handoffs WHERE code_hash = ? RETURNING user_id, kid_id, expires_at")
+      .bind(await sha256(code)).first();
+    if (row && row.expires_at > Date.now()) headers.append("Set-Cookie", await startSession(env, row.user_id, row.kid_id));
+  }
+  return new Response(null, { status: 302, headers });
 }
 
 // Sign in with Apple, web flow. The page sets a short-lived apple_state
@@ -540,7 +635,10 @@ async function profile(env, user, today = clientDay()) {
   const { results } = await env.DB.prepare(
     "SELECT id, kid_name FROM users WHERE id = ?1 OR family_id = ?1 ORDER BY id").bind(parentId).all();
   const kids = results.filter((k) => k.kid_name || k.id === user.id).map((k) => ({ id: k.id, name: k.kid_name || null }));
-  return { account: user.id, kidName: user.kid_name || null, email: user.email || null, kids, stats: await stats(env, user.id, today) };
+  return {
+    account: user.id, kidName: user.kid_name || null, email: user.email || null, kids,
+    stats: await stats(env, user.id, today), access: await access(env, parentId, user.email),
+  };
 }
 
 function kidName(value) {

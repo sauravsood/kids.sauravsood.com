@@ -79,6 +79,8 @@
     let url;
     try { url = new URL(link.href, location.href); } catch { return; }
     if (!/^https?:$/.test(url.protocol) || url.origin === location.origin) return;
+    // Trace's own site and the kids hub are one place for a child.
+    if (/^(kids|trace)\.sauravsood\.com$/.test(url.hostname) && /^(kids|trace)\.sauravsood\.com$/.test(location.hostname)) return;
     e.preventDefault();
     ask({ text: "This goes to another website: " + url.hostname, done: () => { location.href = url.href; } });
   });

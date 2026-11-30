@@ -1,16 +1,26 @@
 {
   // Kids hub: static pages in public/ (hub, Trace, Planetarium, 3D Dino), plus
   // a small API Worker for Google/Apple sign-in,
-  // saved drawings and stats. Only /api/* runs the Worker; everything else
-  // is served straight from public/.
+  // saved drawings, stats and Trace's subscription. Also serves
+  // trace.sauravsood.com, Trace's own site.
   "name": "kids-sauravsood-com",
   "main": "src/worker.js",
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*"]
+    // Every request runs the Worker first, so it can send Trace's old
+    // addresses on kids.sauravsood.com to trace.sauravsood.com (and the
+    // hub's pages back the other way). Everything else goes straight to
+    // the files in public/.
+    "run_worker_first": true
   },
+  // Both sites are this one Worker. Deploying creates the custom domains
+  // (and their DNS records) if they don't exist yet.
+  "routes": [
+    { "pattern": "kids.sauravsood.com", "custom_domain": true },
+    { "pattern": "trace.sauravsood.com", "custom_domain": true }
+  ],
   "d1_databases": [
     {
       "binding": "DB",
@@ -46,6 +56,23 @@
     // Trace's AI server (server/ in this repo) on claude-server, through the
     // Cloudflare tunnel. Live storybook voice and photo outlines; Trace falls
     // back to recordings and the on-device model when it can't be reached.
-    "AI_URL": "https://ai.sauravsood.com"
+    "AI_URL": "https://ai.sauravsood.com",
+    // Trace's own site. Empty keeps Trace on kids.sauravsood.com/trace/;
+    // set, kids.sauravsood.com/trace/* moves there (see hostRedirect in
+    // src/worker.js). Add it to the Google client's JavaScript origins first.
+    "KIDS_ORIGIN": "https://kids.sauravsood.com",
+    "TRACE_ORIGIN": "",
+    // Trace's subscription (src/billing.js). Off until the secret
+    // STRIPE_SECRET_KEY is set; STRIPE_WEBHOOK_SECRET and FREE_EMAILS are
+    // secrets too. Trial: TRIAL_DAYS days or TRIAL_MINUTES minutes of use,
+    // whichever comes first (empty minutes = days only). After it, only the
+    // STARTER_ANIMALS stay open. STRIPE_PRICE_ID (optional) uses a price made
+    // in Stripe instead of PRICE_CENTS / PRICE_CURRENCY a month.
+    "TRIAL_DAYS": "7",
+    "TRIAL_MINUTES": "60",
+    "STARTER_ANIMALS": "cat,dog,fish,bird,butterfly,trex,lettera,numberone",
+    "PRICE_CENTS": "199",
+    "PRICE_CURRENCY": "usd",
+    "STRIPE_PRICE_ID": ""
   }
 }

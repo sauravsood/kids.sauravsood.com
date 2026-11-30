@@ -177,6 +177,12 @@
       <input id="profile-name" class="name-input" maxlength="30" autocomplete="off" autocapitalize="words" spellcheck="false" required aria-label="Name">
       <p id="profile-today" class="note"></p>
       <p id="profile-email" class="note"></p>
+      <!-- Grown-ups: the subscription (hidden while billing is off). -->
+      <div id="plan" class="plan" hidden>
+        <p id="plan-text" class="note"></p>
+        <button id="plan-subscribe" type="button" class="pill"></button>
+        <button id="plan-manage" type="button" class="pill ghost">Manage subscription</button>
+      </div>
       <!-- For grown-ups: keep a small child inside Trace. -->
       <details class="tips">
         <summary>Grown-up tips</summary>
@@ -272,6 +278,40 @@
         </button>
       </div>
     </div>
+  </dialog>
+
+  <!-- After the free trial: a lock for the child, then the price for a grown-up. -->
+  <dialog id="paywall" class="sheet paywall">
+    <form method="dialog">
+      <div id="pay-kid" class="pay-part">
+        <svg class="pay-lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5 V7.5 A3.5 3.5 0 0 1 15.5 7.5 V10.5"/><circle cx="12" cy="15.5" r="1.3"/></svg>
+        <div class="sheet-row">
+          <button id="pay-later" type="button" class="pill ghost">OK</button>
+          <button id="pay-ask" type="button" class="pill">Grown-ups</button>
+        </div>
+      </div>
+      <div id="pay-grownup" class="pay-part" hidden>
+        <h2>Unlock all of Trace</h2>
+        <p class="note">Every animal, letter and number, My Animals photos and the storybooks, for every child in the family. The starter animals stay free.</p>
+        <p class="pay-price"><b id="pay-price"></b></p>
+        <p class="note">Cancel any time.</p>
+        <div class="sheet-row">
+          <button type="submit" class="pill ghost">Not now</button>
+          <button id="pay-go" type="button" class="pill">Subscribe</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Opened from a Home Screen icon of the old address. -->
+  <dialog id="moved" class="sheet">
+    <form method="dialog">
+      <h2>Trace has moved</h2>
+      <p class="note">It now lives at <b id="moved-host"></b>. Grown-ups: open it, then Share <span aria-hidden="true">&#x2191;</span> &rsaquo; Add to Home Screen, and remove the old icon.</p>
+      <div class="sheet-row">
+        <button id="moved-go" type="button" class="pill">Open</button>
+      </div>
+    </form>
   </dialog>
 
   <div id="toast" class="toast" role="status" hidden></div>
