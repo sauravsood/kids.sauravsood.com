@@ -7,7 +7,7 @@
 // /api/* requests reach this Worker (see run_worker_first in wrangler.jsonc).
 
 import { handleAi } from "./ai.js";
-import { BILLING_SCHEMA, access, countTrialTime, handleBilling, handleWebhook } from "./billing.js";
+import { BILLING_SCHEMA, access, billingOn, countTrialTime, handleBilling, handleWebhook } from "./billing.js";
 import { FEEDBACK_SCHEMA, handleFeedback } from "./feedback.js";
 import { LISTS_SCHEMA, handleLists } from "./lists.js";
 import { APPLE, GOOGLE, TokenError, emailVerified, verifyIdToken } from "./oidc.js";
@@ -197,6 +197,11 @@ async function route(request, env, url) {
       devLogin: env.DEV_LOGIN === "1",
       // On kids.sauravsood.com once Trace has moved: where Trace lives now.
       moveTo: traceMove(env, url) ? env.TRACE_ORIGIN : null,
+      billing: billingOn(env) ? {
+        price: "$" + ((Number(env.PRICE_CENTS) || 199) / 100).toFixed(2) + "/month",
+        trialDays: Number(env.TRIAL_DAYS) || 7,
+        trialMinutes: Number(env.TRIAL_MINUTES) || null,
+      } : null,
     });
   }
   // Stripe tells us about subscriptions here (signed, no session).
@@ -518,15 +523,17 @@ async function startSession(env, parentId, kidId) {
 //
 // Trace lives at TRACE_ORIGIN (https://trace.sauravsood.com/trace/) once that
 // var is set; the same Worker, database and files serve both sites.
-//  - On Trace's site, / goes to /trace/, and the hub's other pages go back to
-//    kids.sauravsood.com. Trace, /api, /shared and /feedback are served here.
+//  - On Trace's site, / is Trace's own landing page (public/trace-home/), and
+//    the hub's other pages go back to kids.sauravsood.com. Trace, /api,
+//    /shared and /feedback are served here. This part is always on.
 //  - On kids.sauravsood.com, opening anything under /trace goes to the same
 //    address on Trace's site. Someone who is signed in gets the page once
 //    more instead: Trace sends what's still on the device, then moves over
 //    with a one-time code (/api/auth/handoff) so they stay signed in.
-// Redirects are 302 (not cached), so unsetting TRACE_ORIGIN undoes the move.
+// The move is switched on by TRACE_MOVE = "1". Redirects are 302 (not
+// cached), so switching it off undoes the move.
 function traceMove(env, url) {
-  if (!env.TRACE_ORIGIN || !env.KIDS_ORIGIN) return false;
+  if (env.TRACE_MOVE !== "1" || !env.TRACE_ORIGIN || !env.KIDS_ORIGIN) return false;
   return url.host === new URL(env.KIDS_ORIGIN).host && url.host !== new URL(env.TRACE_ORIGIN).host;
 }
 
@@ -536,7 +543,10 @@ function hostRedirect(request, env, url) {
   const isTrace = path === "/trace" || path.startsWith("/trace/");
   const to = (where) => new Response(null, { status: 302, headers: { Location: where, "Cache-Control": "no-store" } });
   if (url.host === new URL(env.TRACE_ORIGIN).host) {
-    if (path === "/") return to(`/trace/${url.search}`);
+    if (path === "/") {
+      const home = new URL("/trace-home/", url);
+      return env.ASSETS.fetch(new Request(home, request));
+    }
     if (isTrace || /^\/(api|shared|feedback)\//.test(path) || path === "/favicon.ico") return null;
     return to(`${env.KIDS_ORIGIN}${path}${url.search}`);
   }

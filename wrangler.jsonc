@@ -57,11 +57,13 @@
     // Cloudflare tunnel. Live storybook voice and photo outlines; Trace falls
     // back to recordings and the on-device model when it can't be reached.
     "AI_URL": "https://ai.sauravsood.com",
-    // Trace's own site. Empty keeps Trace on kids.sauravsood.com/trace/;
-    // set, kids.sauravsood.com/trace/* moves there (see hostRedirect in
-    // src/worker.js). Add it to the Google client's JavaScript origins first.
+    // Trace's own site: / there is Trace's landing page (always on). With
+    // TRACE_MOVE "1", kids.sauravsood.com/trace/* moves there too (see
+    // hostRedirect in src/worker.js). Add TRACE_ORIGIN to the Google
+    // client's JavaScript origins before switching the move on.
     "KIDS_ORIGIN": "https://kids.sauravsood.com",
-    "TRACE_ORIGIN": "",
+    "TRACE_ORIGIN": "https://trace.sauravsood.com",
+    "TRACE_MOVE": "",
     // Trace's subscription (src/billing.js). Off until the secret
     // STRIPE_SECRET_KEY is set; STRIPE_WEBHOOK_SECRET and FREE_EMAILS are
     // secrets too. Trial: TRIAL_DAYS days or TRIAL_MINUTES minutes of use,

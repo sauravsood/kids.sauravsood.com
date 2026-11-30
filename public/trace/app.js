@@ -187,9 +187,8 @@ async function moveHost() {
   location.replace(target);
 }
 
-// The Home button goes back to the kids hub, wherever Trace is served from.
-const HUB = /^trace\./.test(location.hostname) ? `https://kids.${location.hostname.slice(6)}/` : "/";
-for (const a of document.querySelectorAll('a[href="/"]')) a.href = HUB;
+// The Home button goes to "/": Trace's landing page on trace.sauravsood.com,
+// the kids hub on kids.sauravsood.com.
 
 // ---------- Subscription ----------
 
