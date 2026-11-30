@@ -48,12 +48,12 @@ Apps built by someone else live in `public/<slug>/app/`, next to their landing p
 ### Trace's own site (trace.sauravsood.com)
 
 - One Worker serves both kids.sauravsood.com and trace.sauravsood.com (both are custom domains in `routes` in `wrangler.jsonc`, created on deploy). `run_worker_first` is on so the Worker can redirect before files are served.
-- The move is switched on by the var `TRACE_ORIGIN` (`https://trace.sauravsood.com`; empty = Trace stays at kids.sauravsood.com/trace/). With it set:
-  - On trace.sauravsood.com, `/` goes to `/trace/`, and the hub's other pages go back to kids.sauravsood.com. `/trace/*`, `/api/*`, `/shared/*` and `/feedback/*` are served there.
+- On trace.sauravsood.com (`TRACE_ORIGIN`), `/` is Trace's own landing page (`public/trace-home/index.html`, with the price line once billing is on), and the hub's other pages go back to kids.sauravsood.com. `/trace/*`, `/api/*`, `/shared/*` and `/feedback/*` are served there. This is always on.
+- The move from kids.sauravsood.com is switched on by the var `TRACE_MOVE` = `"1"` (empty = Trace also stays at kids.sauravsood.com/trace/). With it on:
   - On kids.sauravsood.com, opening any `/trace…` address goes to the same address on trace.sauravsood.com (302, so unsetting the var undoes it; `#` screens carry over). The hub tile still links to `/trace/`.
   - Someone signed in on kids.sauravsood.com gets the page once more: Trace sends whatever is still on the device, asks for a one-time code (`POST /api/auth/handoff`, table `handoffs`, 2 minutes) and goes to `trace.sauravsood.com/api/auth/handoff?code=…&to=/trace/…`, which signs them in there. Nobody signs in again and no unsent drawing is left behind. An old Home Screen icon shows a "Trace has moved" note asking the grown-up to add the new site to the Home Screen.
-- Before setting `TRACE_ORIGIN`: add `https://trace.sauravsood.com` to the Google OAuth client's Authorized JavaScript origins. For Sign in with Apple, register `https://trace.sauravsood.com/api/auth/apple/callback` as the return URL.
-- Home buttons in Trace go to the kids hub, and `shared/grownup.js` doesn't ask the sum between the two sites. GA4 (G-K71K5101R8) comes along in the page.
+- Before setting `TRACE_MOVE`: add `https://trace.sauravsood.com` to the Google OAuth client's Authorized JavaScript origins. For Sign in with Apple, register `https://trace.sauravsood.com/api/auth/apple/callback` as the return URL.
+- Trace's Home button goes to `/` (the landing page on trace.sauravsood.com, the hub on kids.sauravsood.com); the landing page's goes to the kids hub, and `shared/grownup.js` doesn't ask the sum between the two sites. GA4 (G-K71K5101R8) comes along in the page.
 
 ### Subscription (Trace)
 

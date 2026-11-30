@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- Trace's landing page, served at trace.sauravsood.com/ by the Worker
+       (src/worker.js, hostRedirect). The app itself is at /trace/. -->
+  <title>Trace</title>
+  <meta name="description" content="Pick an animal and trace it in your favourite colours. Made for iPad and Apple Pencil.">
+  <meta name="theme-color" content="#fff7ec">
+  <link rel="icon" href="/trace/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/trace/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/shared/kids.css">
+  <script src="/shared/grownup.js" defer></script>
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-K71K5101R8"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    // Ad signals are off: this site is for kids.
+    gtag('config', 'G-K71K5101R8', { allow_google_signals: false, allow_ad_personalization_signals: false });
+  </script>
+  <style>
+    .hero { --tint: #ffe3b8; }
+    .go { background: #ff9f1c; color: #3a3f4b; }
+    .price { margin: 18px 0 0; font-size: 17px; line-height: 1.45; }
+    .price[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="bar">
+      <a class="round" href="https://kids.sauravsood.com/" aria-label="More for kids">
+        <svg viewBox="0 0 24 24"><path d="M3.5 11.5 L12 4 L20.5 11.5 M6 9.5 V20 H10 V14.5 H14 V20 H18 V9.5"/></svg>
+      </a>
+      <h1>Trace</h1>
+    </header>
+
+    <section class="hero">
+      <div>
+        <span class="age">Ages 3+</span>
+        <h2>Pick an animal and trace it in your favourite colours</h2>
+        <p>Made for iPad and Apple Pencil, and fingers too. Animals, letters and numbers to trace, your own animals from a photo, and picture books that star what you drew.</p>
+        <a class="go" href="/trace/">
+          <svg viewBox="0 0 24 24"><path d="M5 12 H19 M13 6 L19 12 L13 18"/></svg>
+          Start
+        </a>
+        <p id="price" class="price" hidden></p>
+      </div>
+      <div class="art">
+        <svg viewBox="0 0 200 160" aria-hidden="true">
+          <circle cx="78" cy="82" r="46" fill="none" stroke="#b4bbc8" stroke-width="5" stroke-dasharray="2 11" stroke-linecap="round"/>
+          <circle cx="62" cy="72" r="5" fill="#3a3f4b"/><circle cx="94" cy="72" r="5" fill="#3a3f4b"/>
+          <path d="M62 96 Q78 108 94 96" fill="none" stroke="#ff4d6d" stroke-width="5" stroke-linecap="round"/>
+          <path d="M40 50 L32 28 L56 40 M116 50 L124 28 L100 40" fill="none" stroke="#ff9f1c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+          <g transform="translate(118 26) rotate(35)">
+            <rect x="0" y="0" width="22" height="92" rx="5" fill="#ff9f1c"/>
+            <rect x="0" y="0" width="22" height="16" rx="5" fill="#ff4d6d"/>
+            <path d="M0 92 L11 118 L22 92 Z" fill="#f1e6d6"/><path d="M7 108 L11 118 L15 108 Z" fill="#3a3f4b"/>
+          </g>
+        </svg>
+      </div>
+    </section>
+
+    <section class="look">
+      <h3>How it works</h3>
+      <ul>
+        <li><span><b>Pick</b>Land, water, farm, sky and dinosaurs, plus A to Z and 0 to 10.</span></li>
+        <li><span><b>Trace</b>Colour inside the dotted outline. Drawings save as you go and keep working offline.</span></li>
+        <li><span><b>My Animals</b>Take a photo of your own pet or toy and Trace makes an outline of it.</span></li>
+        <li><span><b>Animate now</b>Your drawing stars in a nursery-rhyme picture book that reads itself aloud.</span></li>
+      </ul>
+    </section>
+
+    <section class="look">
+      <h3>For grown-ups</h3>
+      <ul>
+        <li><span><b>Sign in once</b>With Google or Apple. Each child in the family gets their own drawings and time.</span></li>
+        <li><span><b>Calm</b>No ads, no streaks, nothing shared publicly. Today's time is always in view.</span></li>
+      </ul>
+    </section>
+  </main>
+  <script>
+    // The price line shows once billing is switched on (src/billing.js).
+    fetch("/api/config").then((r) => r.json()).then(({ billing }) => {
+      if (!billing) return;
+      const trial = billing.trialMinutes ? `${billing.trialDays} days or ${billing.trialMinutes} minutes of tracing` : `${billing.trialDays} days`;
+      const el = document.getElementById("price");
+      el.textContent = `Free for ${trial}, whichever comes first. Then ${billing.price} for the whole family, and the starter animals stay free.`;
+      el.hidden = false;
+    }).catch(() => {});
+  </script>
+</body>
+</html>
