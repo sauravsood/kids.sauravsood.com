@@ -63,7 +63,7 @@
     // client's JavaScript origins before switching the move on.
     "KIDS_ORIGIN": "https://kids.sauravsood.com",
     "TRACE_ORIGIN": "https://trace.sauravsood.com",
-    "TRACE_MOVE": "",
+    "TRACE_MOVE": "1",
     // Trace's subscription (src/billing.js). Off until the secret
     // STRIPE_SECRET_KEY is set; STRIPE_WEBHOOK_SECRET and FREE_EMAILS are
     // secrets too. Trial: TRIAL_DAYS days or TRIAL_MINUTES minutes of use,
