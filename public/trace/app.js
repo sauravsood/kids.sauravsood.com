@@ -136,9 +136,11 @@ function show(id) {
 async function boot() {
   keepStorage();
   if (appleSignInFailed()) setTimeout(() => toast("Sign-in didn’t work. Try again."), 300);
+  let fresh = false;
   try {
     state.config = await api("/api/config");
     store.set("trace:config", state.config);
+    fresh = true;
   } catch {
     state.config = store.get("trace:config", { googleClientId: null, appleClientId: null, devLogin: false });
   }
@@ -150,10 +152,158 @@ async function boot() {
     state.me = err instanceof AuthError ? null : store.get("trace:me", null);
     if (!(err instanceof AuthError)) setOffline(true);
   }
+  if (fresh && state.config.moveTo) return moveHost();
   if (state.me) await enterAccount();
+  await backFromCheckout();
   route();
   if (state.me) syncNow({ pull: true });
 }
+
+// ---------- Trace's own site ----------
+
+// Trace moved from kids.sauravsood.com/trace/ to its own site. Whatever is
+// still on this device goes up first, then a one-time code carries the
+// sign-in across, to the same screen. (Signed-out visitors never get here:
+// the Worker sends them straight over.)
+async function moveHost() {
+  const to = state.config.moveTo;
+  const path = location.pathname + location.search;
+  let target = to + path + location.hash;
+  if (state.me) {
+    try {
+      await enterAccount();
+      await syncNow();
+      const { code } = await api("/api/auth/handoff", { method: "POST" });
+      target = `${to}/api/auth/handoff?code=${encodeURIComponent(code)}&to=${encodeURIComponent(path)}${location.hash}`;
+    } catch { /* go anyway; they can sign in there */ }
+  }
+  // Opened from an old Home Screen icon: a new icon is needed for the new site.
+  if (navigator.standalone === true || matchMedia("(display-mode: standalone)").matches) {
+    $("moved-host").textContent = new URL(to).host;
+    $("moved-go").onclick = () => location.replace(target);
+    $("moved").showModal();
+    return;
+  }
+  location.replace(target);
+}
+
+// The Home button goes back to the kids hub, wherever Trace is served from.
+const HUB = /^trace\./.test(location.hostname) ? `https://kids.${location.hostname.slice(6)}/` : "/";
+for (const a of document.querySelectorAll('a[href="/"]')) a.href = HUB;
+
+// ---------- Subscription ----------
+
+// From /api/me: { plan: "free" | "trial" | "paid" | "ended", price, manage,
+// trialEndsAt, trialSecondsLeft, starter } (see src/billing.js). Trial
+// minutes left are counted down here too, from the time not sent yet.
+const plan = () => (state.me && state.me.access) || { plan: "free" };
+
+function unsentSeconds() {
+  return Object.values(state.usage).reduce((a, p) => a + (p.seconds || 0), 0);
+}
+
+function trialLeft() {
+  const a = plan();
+  if (a.plan !== "trial") return null;
+  const days = Math.max(0, a.trialEndsAt - Date.now());
+  const seconds = a.trialSecondsLeft == null ? null : Math.max(0, a.trialSecondsLeft - unsentSeconds());
+  return { ms: days, seconds, over: days <= 0 || seconds === 0 };
+}
+
+function trialOver() {
+  const a = plan();
+  return a.plan === "ended" || (a.plan === "trial" && trialLeft().over);
+}
+
+// After the trial, only the starter animals stay open.
+function isLocked(animal) {
+  if (!animal || !trialOver()) return false;
+  return !(plan().starter || []).includes(animal.id);
+}
+
+function trialText() {
+  const left = trialLeft();
+  if (!left) return "";
+  if (left.over) return "Free trial over";
+  const days = Math.ceil(left.ms / 86400000);
+  const parts = [`${days} ${days === 1 ? "day" : "days"}`];
+  if (left.seconds !== null) parts.push(`${Math.max(1, Math.ceil(left.seconds / 60))} min`);
+  return `Free trial: ${parts.join(" or ")} left`;
+}
+
+// Paywall: a lock for the child, then (after the grown-up sum) the price.
+function showPaywall() {
+  $("pay-kid").hidden = false;
+  $("pay-grownup").hidden = true;
+  $("pay-price").textContent = plan().price || "";
+  if (!$("paywall").open) $("paywall").showModal();
+}
+
+$("pay-ask").addEventListener("click", async () => {
+  if (typeof window.askGrownUp === "function") {
+    $("paywall").close();
+    await window.askGrownUp("Unlocking Trace is for grown-ups.", "Next");
+    $("paywall").showModal();
+  }
+  $("pay-kid").hidden = true;
+  $("pay-grownup").hidden = false;
+});
+$("pay-later").addEventListener("click", () => $("paywall").close());
+$("paywall").addEventListener("click", (e) => { if (e.target === $("paywall")) $("paywall").close(); });
+$("pay-go").addEventListener("click", () => goToStripe("/api/billing/checkout"));
+
+async function goToStripe(path) {
+  if (!navigator.onLine) { toast("Connect to the internet first."); return; }
+  try {
+    await saveNow();
+    const { url } = await api(path, { method: "POST" });
+    location.assign(url);
+  } catch (err) {
+    if (err instanceof AuthError) showSignin();
+    else toast("Couldn’t open payment. Try again.");
+  }
+}
+
+// Back from Stripe Checkout with ?paid=<session>: record it, say thanks.
+async function backFromCheckout() {
+  const params = new URLSearchParams(location.search);
+  const session = params.get("paid");
+  if (!session) return;
+  params.delete("paid");
+  history.replaceState(null, "", location.pathname + (params.toString() ? `?${params}` : "") + location.hash);
+  if (!state.me) return;
+  try {
+    await api("/api/billing/confirm", { method: "POST", data: { session } });
+    state.me = { ...state.me, ...(await api("/api/me")) };
+    store.set("trace:me", state.me);
+    buildHome();
+    setTimeout(() => { toast("Thank you! Every animal is open."); celebrate(); }, 400);
+  } catch { /* the webhook or the next /api/me catches up */ }
+}
+
+// The grown-up's part of the profile sheet.
+function renderPlan() {
+  const a = plan();
+  const box = $("plan");
+  box.hidden = a.plan === "free";
+  if (box.hidden) return;
+  $("plan-text").textContent = a.plan === "paid" ? "Trace subscription: on"
+    : a.plan === "trial" && !trialLeft().over ? trialText()
+    : "Free trial over. Starter animals stay open.";
+  $("plan-subscribe").hidden = a.plan === "paid";
+  $("plan-subscribe").textContent = `Subscribe, ${a.price}`;
+  $("plan-manage").hidden = !(a.plan === "paid" && a.manage);
+}
+$("plan-subscribe").addEventListener("click", async () => {
+  $("profile").close();
+  if (typeof window.askGrownUp === "function") await window.askGrownUp("Paying is for grown-ups.", "Next");
+  goToStripe("/api/billing/checkout");
+});
+$("plan-manage").addEventListener("click", async () => {
+  $("profile").close();
+  if (typeof window.askGrownUp === "function") await window.askGrownUp("This is for grown-ups.", "Next");
+  goToStripe("/api/billing/portal");
+});
 
 // The account's id, used to keep each account's drawings apart on the device.
 const owner = () => state.me && String(state.me.account ?? state.me.email);
@@ -271,6 +421,7 @@ $("who").addEventListener("click", () => {
   $("profile-name").value = state.me.kidName || "";
   $("profile-today").textContent = `Today: ${formatTime(todaySeconds())}`;
   $("profile-email").textContent = state.me.email ? `Signed in as ${state.me.email}` : "";
+  renderPlan();
   // Already opened from the Home Screen icon: no need for the install tip.
   $("tip-install").hidden = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
   $("profile").showModal();
@@ -536,8 +687,9 @@ async function flushUsage(who) {
       const seconds = Math.min(120, pending.seconds);
       const data = { seconds, day: pending.day };
       if (pending.startedAt) data.session = { id, startedAt: pending.startedAt };
-      const stats = await api("/api/usage", { method: "POST", data, kid: who });
+      const { access, ...stats } = await api("/api/usage", { method: "POST", data, kid: who });
       if (owner() !== who) return;
+      if (access) state.me.access = access;
       pending.seconds -= seconds;
       if (pending.seconds <= 0 && state.usage[id] === pending) delete state.usage[id];
       store.set(`trace:usage:${who}`, state.usage);
@@ -678,6 +830,8 @@ function buildHome() {
     </a></li>`).join("");
 }
 
+const LOCK = `<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5 V7.5 A3.5 3.5 0 0 1 15.5 7.5 V10.5"/></svg>`;
+
 function showCategory(category) {
   state.lastCategory = category.id;
   $("category-name").textContent = category.name;
@@ -689,8 +843,8 @@ function showCategory(category) {
     const list = [...state.mine.values()].filter((a) => !a.hidden).sort((a, b) => b.createdAt - a.createdAt);
     $("animals").innerHTML = list.map((a) => `
       <li class="mine-item" data-id="${a.id}">
-        <a class="card" style="--tint:${a.tint}" href="#${a.id}" aria-label="${a.name}">
-          ${animalSvg(a, "thumb")}
+        <a class="card${isLocked(a) ? " locked" : ""}" style="--tint:${a.tint}" href="#${a.id}" aria-label="${a.name}">
+          ${animalSvg(a, "thumb")}${isLocked(a) ? LOCK : ""}
         </a>
         ${a.photo ? `<img class="photo-badge" src="${a.photo}" alt="">` : ""}
         <button class="icon-btn trash" aria-label="Remove"><svg viewBox="0 0 24 24"><path d="M4 7 H20 M9 7 V4 H15 V7 M6 7 L7 21 H17 L18 7 M10 11 V17 M14 11 V17"/></svg></button>
@@ -698,8 +852,8 @@ function showCategory(category) {
     if (navigator.onLine) prepareModel().catch(() => {}); // get the outline maker ready
   } else {
     $("animals").innerHTML = category.animals.map((id) => ANIMALS.find((a) => a.id === id)).map((a) => `
-      <li><a class="card" style="--tint:${a.tint}" href="#${a.id}" aria-label="${a.name}">
-        ${animalSvg(a, "thumb")}
+      <li><a class="card${isLocked(a) ? " locked" : ""}" style="--tint:${a.tint}" href="#${a.id}" aria-label="${a.name}">
+        ${animalSvg(a, "thumb")}${isLocked(a) ? LOCK : ""}
       </a></li>`).join("");
   }
   show("category");
@@ -734,6 +888,7 @@ function findAnimal(id) {
 }
 
 $("camera").addEventListener("click", () => {
+  if (trialOver() && !(plan().starter || []).includes("mine")) { showPaywall(); return; }
   prepareModel().catch(() => {});
   $("camera-input").value = "";
   $("camera-input").click();
@@ -902,6 +1057,13 @@ async function route() {
   if (existing) return openDrawing(/^\d+$/.test(existing[2]) ? `s${existing[2]}` : existing[2], existing[1] === "d");
 
   const animal = findAnimal(hash);
+  if (animal && isLocked(animal)) {
+    // Locked after the trial: back to its group, and the lock sheet.
+    const group = animal.mine ? MY_GROUP : CATEGORIES.find((c) => c.animals.includes(animal.id));
+    history.replaceState(null, "", group ? `#c/${group.id}` : "#");
+    showPaywall();
+    return group ? showCategory(group) : show("home");
+  }
   if (animal) return startDrawing(animal);
 
   show("home");
@@ -1013,8 +1175,11 @@ async function openDrawing(cid, readOnly) {
     }
     const animal = record && findAnimal(record.animal);
     if (!animal || record.deleted || record.owner !== owner()) throw new Error("Drawing not found");
-    startDrawing(animal, record, readOnly);
-    if (fromDraft) scheduleSave();
+    // After the trial, drawings of locked animals can still be looked at.
+    const locked = !readOnly && isLocked(animal);
+    startDrawing(animal, record, readOnly || locked);
+    if (locked) { history.replaceState(null, "", `#d/${cid}`); showPaywall(); }
+    if (fromDraft && !locked) scheduleSave();
     $("view-date").textContent = stamp(record.createdAt);
   } catch (err) {
     handleError(err);

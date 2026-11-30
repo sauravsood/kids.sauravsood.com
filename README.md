@@ -45,6 +45,27 @@ Apps built by someone else live in `public/<slug>/app/`, next to their landing p
 - **Works offline.** `public/trace/sw.js` (a service worker) keeps the page, code, outlines and icons on the device: network first with a 2.5 s wait, cache otherwise. Add any new file Trace needs to its `FILES` list and bump `VERSION`.
 - **Saves on the device, syncs later.** Drawings go to IndexedDB first (`local.js`), keyed by an id made on the device and by account, so two grown-ups on one iPad stay apart. `sync.js` sends changes (`PUT`/`DELETE /api/drawings/c/<id>`, newest edit wins, safe to repeat) and pulls drawings from other devices (`GET /api/drawings?meta=1`, then `?ids=…`). It runs after each save, every 30 s, when the internet comes back and when the app is reopened. Time spent and name changes wait in `localStorage` and are sent with the day they happened. A cloud-with-a-line icon in the top bar means "offline, saved here". Signing in and out need the internet.
 
+### Trace's own site (trace.sauravsood.com)
+
+- One Worker serves both kids.sauravsood.com and trace.sauravsood.com (both are custom domains in `routes` in `wrangler.jsonc`, created on deploy). `run_worker_first` is on so the Worker can redirect before files are served.
+- The move is switched on by the var `TRACE_ORIGIN` (`https://trace.sauravsood.com`; empty = Trace stays at kids.sauravsood.com/trace/). With it set:
+  - On trace.sauravsood.com, `/` goes to `/trace/`, and the hub's other pages go back to kids.sauravsood.com. `/trace/*`, `/api/*`, `/shared/*` and `/feedback/*` are served there.
+  - On kids.sauravsood.com, opening any `/trace…` address goes to the same address on trace.sauravsood.com (302, so unsetting the var undoes it; `#` screens carry over). The hub tile still links to `/trace/`.
+  - Someone signed in on kids.sauravsood.com gets the page once more: Trace sends whatever is still on the device, asks for a one-time code (`POST /api/auth/handoff`, table `handoffs`, 2 minutes) and goes to `trace.sauravsood.com/api/auth/handoff?code=…&to=/trace/…`, which signs them in there. Nobody signs in again and no unsent drawing is left behind. An old Home Screen icon shows a "Trace has moved" note asking the grown-up to add the new site to the Home Screen.
+- Before setting `TRACE_ORIGIN`: add `https://trace.sauravsood.com` to the Google OAuth client's Authorized JavaScript origins. For Sign in with Apple, register `https://trace.sauravsood.com/api/auth/apple/callback` as the return URL.
+- Home buttons in Trace go to the kids hub, and `shared/grownup.js` doesn't ask the sum between the two sites. GA4 (G-K71K5101R8) comes along in the page.
+
+### Subscription (Trace)
+
+- $1.99 a month through Stripe Checkout, per grown-up account (every child in the family). Code in `src/billing.js`, table `billing`.
+- **Off until the secret `STRIPE_SECRET_KEY` is set**; until then `/api/me` says `plan: "free"` and everything is open.
+- Free trial starts the first time a family uses Trace with billing on, and ends after `TRIAL_DAYS` (7) days or `TRIAL_MINUTES` (60) minutes of Trace time, whichever comes first (empty minutes = days only). Every animal is open during it. Trace time counts towards it as it's sent (`/api/usage`), and Trace counts down unsent time on the device.
+- After the trial, only `STARTER_ANIMALS` stay open (animal ids, `lettera`, `numberone`, or `mine` for My Animals). Other tiles show a lock; tapping one opens a lock sheet whose Grown-ups button (behind the sum) shows the price and Subscribe. Saved drawings of locked animals still open in History, view only. The AI server (`/api/ai/*`) answers 402.
+- Profile sheet (grown-ups): trial days/minutes left, Subscribe, or Manage subscription (Stripe's customer portal).
+- Paying: `POST /api/billing/checkout` makes a Checkout session (price from `PRICE_CENTS`/`PRICE_CURRENCY`, or `STRIPE_PRICE_ID` if set). Paying during the trial keeps the rest of the trial free (`trial_end`) when more than 2 days are left. Checkout returns to `/trace/?paid=<session>`, which `POST /api/billing/confirm` records at once.
+- Webhook: `POST /api/billing/webhook` with secret `STRIPE_WEBHOOK_SECRET`, events `checkout.session.completed` and `customer.subscription.created/updated/deleted`. Without it, a paid period that has run out is re-checked with Stripe (at most hourly).
+- Paid = Stripe status `active`, `trialing` or `past_due`. Emails in the secret `FREE_EMAILS` (comma separated) are always paid.
+
 ### Time spent (Trace)
 
 - The top bar shows the current child's time **today**, like Apple Screen Time and Google Family Link: it starts again at the device's local midnight. Time only counts while Trace is visible and touched in the last 3 minutes.
