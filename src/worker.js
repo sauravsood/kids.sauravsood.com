@@ -7,7 +7,7 @@
 // /api/* requests reach this Worker (see run_worker_first in wrangler.jsonc).
 
 import { handleAi } from "./ai.js";
-import { BILLING_SCHEMA, access, billingOn, countTrialTime, handleBilling, handleWebhook } from "./billing.js";
+import { BILLING_SCHEMA, access, billingOn, countTrialTime, handleBilling, handleWebhook, price } from "./billing.js";
 import { FEEDBACK_SCHEMA, handleFeedback } from "./feedback.js";
 import { LISTS_SCHEMA, handleLists } from "./lists.js";
 import { APPLE, GOOGLE, TokenError, emailVerified, verifyIdToken } from "./oidc.js";
@@ -198,13 +198,14 @@ async function route(request, env, url) {
       // On kids.sauravsood.com once Trace has moved: where Trace lives now.
       moveTo: traceMove(env, url) ? env.TRACE_ORIGIN : null,
       billing: billingOn(env) ? {
-        price: "$" + ((Number(env.PRICE_CENTS) || 199) / 100).toFixed(2) + "/month",
+        price: price(env).label,
+        priceYear: price(env).year,
         trialDays: Number(env.TRIAL_DAYS) || 7,
         trialMinutes: Number(env.TRIAL_MINUTES) || null,
       } : null,
     });
   }
-  // Stripe tells us about subscriptions here (signed, no session).
+  // Dodo tells us about subscriptions here (signed, no session).
   if (path === "/api/billing/webhook" && method === "POST") return handleWebhook(request, env, json);
   // Arriving on Trace's own site with a code from kids.sauravsood.com: the
   // same sign-in, so nobody has to sign in again after the move.

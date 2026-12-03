@@ -86,7 +86,7 @@
       if (!billing) return;
       const trial = billing.trialMinutes ? `${billing.trialDays} days or ${billing.trialMinutes} minutes of tracing` : `${billing.trialDays} days`;
       const el = document.getElementById("price");
-      el.textContent = `Free for ${trial}, whichever comes first. Then ${billing.price} for the whole family, and the starter animals stay free.`;
+      el.textContent = `Free for ${trial}, whichever comes first. Then ${billing.priceYear ? `${billing.price} or ${billing.priceYear}` : billing.price} for the whole family, and the starter animals stay free.`;
       el.hidden = false;
     }).catch(() => {});
   </script>
