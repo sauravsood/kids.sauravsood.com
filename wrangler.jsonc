@@ -64,17 +64,23 @@
     "KIDS_ORIGIN": "https://kids.sauravsood.com",
     "TRACE_ORIGIN": "https://trace.sauravsood.com",
     "TRACE_MOVE": "1",
-    // Trace's subscription (src/billing.js). Off until the secret
-    // STRIPE_SECRET_KEY is set; STRIPE_WEBHOOK_SECRET and FREE_EMAILS are
-    // secrets too. Trial: TRIAL_DAYS days or TRIAL_MINUTES minutes of use,
-    // whichever comes first (empty minutes = days only). After it, only the
-    // STARTER_ANIMALS stay open. STRIPE_PRICE_ID (optional) uses a price made
-    // in Stripe instead of PRICE_CENTS / PRICE_CURRENCY a month.
+    // Trace's subscription (src/billing.js), through Dodo Payments. Off until
+    // the secret DODO_API_KEY and DODO_PRODUCT_MONTH (the $1.99/month product
+    // made in the Dodo dashboard) are both set. DODO_WEBHOOK_SECRET and
+    // FREE_EMAILS are secrets too. DODO_MODE "live" or "test" (test mode keys
+    // and products). DODO_PRODUCT_YEAR (optional) adds the yearly plan.
+    // PRICE_CENTS / YEAR_PRICE_CENTS are only the labels shown: keep them
+    // equal to the Dodo products' prices. Trial: TRIAL_DAYS days or
+    // TRIAL_MINUTES minutes of use, whichever comes first (empty minutes =
+    // days only). After it, only the STARTER_ANIMALS stay open.
     "TRIAL_DAYS": "7",
     "TRIAL_MINUTES": "60",
     "STARTER_ANIMALS": "cat,dog,fish,bird,butterfly,trex,lettera,numberone",
     "PRICE_CENTS": "199",
+    "YEAR_PRICE_CENTS": "1499",
     "PRICE_CURRENCY": "usd",
-    "STRIPE_PRICE_ID": ""
+    "DODO_MODE": "test",
+    "DODO_PRODUCT_MONTH": "",
+    "DODO_PRODUCT_YEAR": ""
   }
 }

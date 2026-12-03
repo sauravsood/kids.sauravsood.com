@@ -230,11 +230,15 @@ function trialText() {
   return `Free trial: ${parts.join(" or ")} left`;
 }
 
-// Paywall: a lock for the child, then (after the grown-up sum) the price.
-function showPaywall() {
-  $("pay-kid").hidden = false;
-  $("pay-grownup").hidden = true;
-  $("pay-price").textContent = plan().price || "";
+// Paywall: a lock for the child, then (after the grown-up sum) the price:
+// monthly, plus yearly when it's on (priceYear).
+function showPaywall(grownUp = false) {
+  const a = plan();
+  $("pay-kid").hidden = grownUp;
+  $("pay-grownup").hidden = !grownUp;
+  $("pay-price").textContent = a.priceYear ? `${a.price} or ${a.priceYear}` : (a.price || "");
+  $("pay-go").textContent = a.priceYear ? "Monthly" : "Subscribe";
+  $("pay-go-year").hidden = !a.priceYear;
   if (!$("paywall").open) $("paywall").showModal();
 }
 
@@ -249,13 +253,15 @@ $("pay-ask").addEventListener("click", async () => {
 });
 $("pay-later").addEventListener("click", () => $("paywall").close());
 $("paywall").addEventListener("click", (e) => { if (e.target === $("paywall")) $("paywall").close(); });
-$("pay-go").addEventListener("click", () => goToStripe("/api/billing/checkout"));
+$("pay-go").addEventListener("click", () => goToCheckout("/api/billing/checkout", { every: "month" }));
+$("pay-go-year").addEventListener("click", () => goToCheckout("/api/billing/checkout", { every: "year" }));
 
-async function goToStripe(path) {
+// Dodo Payments' checkout page or customer portal.
+async function goToCheckout(path, data) {
   if (!navigator.onLine) { toast("Connect to the internet first."); return; }
   try {
     await saveNow();
-    const { url } = await api(path, { method: "POST" });
+    const { url } = await api(path, { method: "POST", data });
     location.assign(url);
   } catch (err) {
     if (err instanceof AuthError) showSignin();
@@ -263,16 +269,18 @@ async function goToStripe(path) {
   }
 }
 
-// Back from Stripe Checkout with ?paid=<session>: record it, say thanks.
+// Back from Dodo checkout with ?paid=1&subscription_id=sub_…&status=…:
+// record it, say thanks.
 async function backFromCheckout() {
   const params = new URLSearchParams(location.search);
-  const session = params.get("paid");
-  if (!session) return;
-  params.delete("paid");
+  if (!params.has("paid")) return;
+  const subscription = params.get("subscription_id");
+  const ok = params.get("status") !== "failed" && subscription;
+  for (const k of ["paid", "subscription_id", "status", "email", "license_key", "payment_id"]) params.delete(k);
   history.replaceState(null, "", location.pathname + (params.toString() ? `?${params}` : "") + location.hash);
-  if (!state.me) return;
+  if (!state.me || !ok) return;
   try {
-    await api("/api/billing/confirm", { method: "POST", data: { session } });
+    await api("/api/billing/confirm", { method: "POST", data: { subscription } });
     state.me = { ...state.me, ...(await api("/api/me")) };
     store.set("trace:me", state.me);
     buildHome();
@@ -290,18 +298,18 @@ function renderPlan() {
     : a.plan === "trial" && !trialLeft().over ? trialText()
     : "Free trial over. Starter animals stay open.";
   $("plan-subscribe").hidden = a.plan === "paid";
-  $("plan-subscribe").textContent = `Subscribe, ${a.price}`;
+  $("plan-subscribe").textContent = a.priceYear ? `Subscribe, ${a.price} or ${a.priceYear}` : `Subscribe, ${a.price}`;
   $("plan-manage").hidden = !(a.plan === "paid" && a.manage);
 }
 $("plan-subscribe").addEventListener("click", async () => {
   $("profile").close();
   if (typeof window.askGrownUp === "function") await window.askGrownUp("Paying is for grown-ups.", "Next");
-  goToStripe("/api/billing/checkout");
+  showPaywall(true);
 });
 $("plan-manage").addEventListener("click", async () => {
   $("profile").close();
   if (typeof window.askGrownUp === "function") await window.askGrownUp("This is for grown-ups.", "Next");
-  goToStripe("/api/billing/portal");
+  goToCheckout("/api/billing/portal");
 });
 
 // The account's id, used to keep each account's drawings apart on the device.

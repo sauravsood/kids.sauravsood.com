@@ -57,14 +57,24 @@ Apps built by someone else live in `public/<slug>/app/`, next to their landing p
 
 ### Subscription (Trace)
 
-- $1.99 a month through Stripe Checkout, per grown-up account (every child in the family). Code in `src/billing.js`, table `billing`.
-- **Off until the secret `STRIPE_SECRET_KEY` is set**; until then `/api/me` says `plan: "free"` and everything is open.
+- $1.99 a month (and optionally a yearly price) through **Dodo Payments**, the merchant of record: Dodo sells to the customer, handles sales tax/VAT and pays out to India (Stripe India is invite-only). Per grown-up account (every child in the family). Code in `src/billing.js`, table `billing`.
+- **Off until the secret `DODO_API_KEY` and the var `DODO_PRODUCT_MONTH` are both set**; until then `/api/me` says `plan: "free"` and everything is open.
 - Free trial starts the first time a family uses Trace with billing on, and ends after `TRIAL_DAYS` (7) days or `TRIAL_MINUTES` (60) minutes of Trace time, whichever comes first (empty minutes = days only). Every animal is open during it. Trace time counts towards it as it's sent (`/api/usage`), and Trace counts down unsent time on the device.
 - After the trial, only `STARTER_ANIMALS` stay open (animal ids, `lettera`, `numberone`, or `mine` for My Animals). Other tiles show a lock; tapping one opens a lock sheet whose Grown-ups button (behind the sum) shows the price and Subscribe. Saved drawings of locked animals still open in History, view only. The AI server (`/api/ai/*`) answers 402.
-- Profile sheet (grown-ups): trial days/minutes left, Subscribe, or Manage subscription (Stripe's customer portal).
-- Paying: `POST /api/billing/checkout` makes a Checkout session (price from `PRICE_CENTS`/`PRICE_CURRENCY`, or `STRIPE_PRICE_ID` if set). Paying during the trial keeps the rest of the trial free (`trial_end`) when more than 2 days are left. Checkout returns to `/trace/?paid=<session>`, which `POST /api/billing/confirm` records at once.
-- Webhook: `POST /api/billing/webhook` with secret `STRIPE_WEBHOOK_SECRET`, events `checkout.session.completed` and `customer.subscription.created/updated/deleted`. Without it, a paid period that has run out is re-checked with Stripe (at most hourly).
-- Paid = Stripe status `active`, `trialing` or `past_due`. Emails in the secret `FREE_EMAILS` (comma separated) are always paid.
+- Profile sheet (grown-ups): trial days/minutes left, Subscribe (opens the price sheet), or Manage subscription (Dodo's customer portal: card, cancel, invoices).
+- Paying: `POST /api/billing/checkout` `{ every: "month" | "year" }` makes a Dodo checkout session (`POST /checkouts`) for product `DODO_PRODUCT_MONTH` or `DODO_PRODUCT_YEAR`, with `metadata.account` = the grown-up's id. Paying during the trial passes the whole days left as `subscription_data.trial_period_days`, so the first charge waits until the trial would have ended; otherwise it passes 0 (which also overrides any trial set on the product). Checkout returns to `/trace/?paid=1&subscription_id=…&status=…`, which `POST /api/billing/confirm` records at once.
+- Prices: the amounts charged are the Dodo products' prices. `PRICE_CENTS` / `YEAR_PRICE_CENTS` / `PRICE_CURRENCY` are only the labels shown, so keep them equal. The yearly button shows only when `DODO_PRODUCT_YEAR` is set.
+- Webhook: `POST /api/billing/webhook`, signed with Standard Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature`) using the secret `DODO_WEBHOOK_SECRET` (`whsec_…`). Subscribe it to the `subscription.*` events. Each event's subscription is re-read from Dodo (`GET /subscriptions/{id}`). Without the webhook, a paid period that has run out is re-checked with Dodo (at most hourly).
+- Paid = Dodo status `active` (also during a trial Dodo is running) or `past_due`; `period_end` = `next_billing_date`. Emails in the secret `FREE_EMAILS` (comma separated) are always paid.
+- `DODO_MODE` = `test` uses test.dodopayments.com (test keys and test products, card 4242 4242 4242 4242); `live` uses live.dodopayments.com.
+
+#### Switching billing on (Dodo dashboard)
+
+1. Products → Create a **Subscription** product "Trace": $1.99 USD, every 1 month, subscription period 20 years, no trial (Trace runs its own). Optionally a second one: $14.99 every 1 year. Copy the `pdt_…` ids into `DODO_PRODUCT_MONTH` / `DODO_PRODUCT_YEAR`.
+2. Developer → API Keys: make a key and set it as the secret: `npx wrangler secret put DODO_API_KEY`.
+3. Developer → Webhooks: add `https://trace.sauravsood.com/api/billing/webhook` with the `subscription.*` events, and set its signing secret: `npx wrangler secret put DODO_WEBHOOK_SECRET`.
+4. Settings → Business: brand name, support email, and allow `trace.sauravsood.com` as a return URL domain if asked.
+5. Test with `DODO_MODE` `test` first, then switch the key, product ids and `DODO_MODE` to live.
 
 ### Time spent (Trace)
 
