@@ -81,7 +81,7 @@ Apps built by someone else live in `public/<slug>/app/`, next to their landing p
 ### Policies and pricing page (Trace)
 
 - Dodo checks Trace's public site before approving live payments: pricing with the billing interval, Terms, a Privacy Policy, a Refund and Cancellation Policy, and a contact email, all visible without signing in.
-- Pages: `public/legal/terms/`, `public/legal/privacy/`, `public/legal/refunds/` (style in `public/legal/legal.css`), served at `trace.sauravsood.com/legal/…` (allowed on Trace's host in `hostRedirect`). Support email: admin@bellaescapades.com.
+- Pages: `public/legal/terms/`, `public/legal/privacy/`, `public/legal/refunds/` (style in `public/legal/legal.css`), served at `trace.sauravsood.com/legal/…` (allowed on Trace's host in `hostRedirect`). Support email: admin@bellaescapades.com. Operator named on the pages and landing footer: Bella Escapades Private Limited (the company that holds the Dodo account).
 - The landing page (`public/trace-home/`) has a plain-text Pricing section and a footer linking the three pages and the support email. The price and trial there are written out, so keep them equal to `PRICE_CENTS`, `YEAR_PRICE_CENTS`, `TRIAL_DAYS`, `TRIAL_MINUTES` and the Dodo products. The paywall's grown-up part links the three pages too.
 - If anything changes that the pages describe (what's stored, who processes it, prices, refund window), update the page and its "Last updated" date.
 
