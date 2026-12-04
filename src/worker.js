@@ -549,7 +549,8 @@ function hostRedirect(request, env, url) {
       const home = new URL("/trace-home/", url);
       return env.ASSETS.fetch(new Request(home, request));
     }
-    if (isTrace || /^\/(api|shared|feedback)\//.test(path) || path === "/favicon.ico") return null;
+    // Trace's Terms, Privacy and Refund pages (public/legal/) live here too.
+    if (isTrace || /^\/(api|shared|feedback|legal)\//.test(path) || path === "/favicon.ico") return null;
     return to(`${env.KIDS_ORIGIN}${path}${url.search}`);
   }
   if (traceMove(env, url) && isTrace && isNavigation(request) && !readCookie(request, SESSION_COOKIE)) {

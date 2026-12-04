@@ -1,0 +1,22 @@
+/* Trace's Terms, Privacy and Refund pages (public/legal/). Built on
+   shared/kids.css; long text, so it can be selected and reads at a
+   comfortable width. */
+.doc {
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+  font-size: 18px;
+  line-height: 1.6;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.doc h2 { margin: 0 0 4px; font-size: clamp(28px, 4vw, 36px); line-height: 1.15; }
+.doc .updated { margin: 0 0 20px; color: var(--muted); font-size: 15px; }
+.doc h3 { margin: 28px 0 6px; font-size: 21px; }
+.doc p, .doc ul { margin: 0 0 12px; }
+.doc ul { padding-left: 22px; }
+.doc li { margin-bottom: 6px; }
+.doc a { color: var(--ink); }
+.doc .card { background: var(--paper); border-radius: 24px; box-shadow: var(--shadow); padding: 18px 22px; margin: 0 0 16px; }
+.legal-nav { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 32px 0 0; font-size: 16px; color: var(--muted); }
+.legal-nav a { color: var(--ink); }
