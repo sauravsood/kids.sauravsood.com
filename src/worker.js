@@ -7,7 +7,7 @@
 // /api/* requests reach this Worker (see run_worker_first in wrangler.jsonc).
 
 import { handleAi } from "./ai.js";
-import { BILLING_SCHEMA, access, billingOn, countTrialTime, handleBilling, handleWebhook, price } from "./billing.js";
+import { BILLING_SCHEMA, access, billingPublic, countTrialTime, handleBilling, handleWebhook, price } from "./billing.js";
 import { FEEDBACK_SCHEMA, handleFeedback } from "./feedback.js";
 import { LISTS_SCHEMA, handleLists } from "./lists.js";
 import { APPLE, GOOGLE, TokenError, emailVerified, verifyIdToken } from "./oidc.js";
@@ -197,7 +197,8 @@ async function route(request, env, url) {
       devLogin: env.DEV_LOGIN === "1",
       // On kids.sauravsood.com once Trace has moved: where Trace lives now.
       moveTo: traceMove(env, url) ? env.TRACE_ORIGIN : null,
-      billing: billingOn(env) ? {
+      // The landing page's price line: live billing only, not test mode.
+      billing: billingPublic(env) ? {
         price: price(env).label,
         priceYear: price(env).year,
         trialDays: Number(env.TRIAL_DAYS) || 7,
