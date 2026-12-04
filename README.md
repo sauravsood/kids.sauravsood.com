@@ -67,6 +67,8 @@ Apps built by someone else live in `public/<slug>/app/`, next to their landing p
 - Webhook: `POST /api/billing/webhook`, signed with Standard Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature`) using the secret `DODO_WEBHOOK_SECRET` (`whsec_…`). Subscribe it to the `subscription.*` events. Each event's subscription is re-read from Dodo (`GET /subscriptions/{id}`). Without the webhook, a paid period that has run out is re-checked with Dodo (at most hourly).
 - Paid = Dodo status `active` (also during a trial Dodo is running) or `past_due`; `period_end` = `next_billing_date`. Emails in the secret `FREE_EMAILS` (comma separated) are always paid.
 - `DODO_MODE` = `test` uses test.dodopayments.com (test keys and test products, card 4242 4242 4242 4242); `live` uses live.dodopayments.com.
+- **Test mode is for testers only:** billing applies only to grown-ups whose sign-in email is in the secret `TEST_EMAILS` (comma separated); every other family stays `free`, and the landing page shows no price. Test-mode trials and subscriptions are kept in their own table, `billing_test`, so going live starts every family's trial fresh and no test subscription counts as paid. `FREE_EMAILS` applies in live mode only.
+- Test-mode Dodo setup (2026-12-04): products `pdt_0NtKXLHTAaQdzdnpIJy9r` ($1.99/month) and `pdt_0NtKXLKrwrJr4GXvrBP2n` ($14.99/year), webhook endpoint `ep_3MzpRhrmR98doMhgFN8mRwdOENV` (`subscription.*`).
 
 #### Switching billing on (Dodo dashboard)
 
@@ -74,7 +76,7 @@ Apps built by someone else live in `public/<slug>/app/`, next to their landing p
 2. Developer → API Keys: make a key and set it as the secret: `npx wrangler secret put DODO_API_KEY`.
 3. Developer → Webhooks: add `https://trace.sauravsood.com/api/billing/webhook` with the `subscription.*` events, and set its signing secret: `npx wrangler secret put DODO_WEBHOOK_SECRET`.
 4. Settings → Business: brand name, support email, and allow `trace.sauravsood.com` as a return URL domain if asked.
-5. Test with `DODO_MODE` `test` first, then switch the key, product ids and `DODO_MODE` to live.
+5. Test with `DODO_MODE` `test` first (put your own email in the secret `TEST_EMAILS`). Then make the live products and live webhook, set the live key and webhook secret, put the live product ids in `wrangler.jsonc` and set `DODO_MODE` to `live`.
 
 ### Time spent (Trace)
 

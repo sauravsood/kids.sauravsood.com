@@ -17,13 +17,19 @@
 // The limits are vars in wrangler.jsonc. Empty TRIAL_MINUTES = no minute cap.
 // Grown-ups listed in the secret FREE_EMAILS (comma separated) are always paid.
 //
+// Test mode (DODO_MODE not "live"): billing applies only to the grown-ups in
+// the secret TEST_EMAILS; every other family stays "free", so real families
+// never meet a test checkout. Test-mode state lives in its own table
+// (billing_test), so switching to live starts everyone fresh and no test
+// subscription carries over as paid.
+//
 // Payment state comes back three ways, so a missed webhook never loses a
 // payment: /api/billing/confirm after checkout returns, the Dodo webhook
 // (/api/billing/webhook, needs DODO_WEBHOOK_SECRET), and a check with Dodo
 // whenever a paid period has run out (at most once an hour).
 
-export const BILLING_SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS billing (
+export const BILLING_SCHEMA = ["billing", "billing_test"].flatMap((t) => [
+  `CREATE TABLE IF NOT EXISTS ${t} (
      user_id INTEGER PRIMARY KEY,
      trial_started_at INTEGER NOT NULL,
      trial_seconds INTEGER NOT NULL DEFAULT 0,
@@ -33,13 +39,19 @@ export const BILLING_SCHEMA = [
      period_end INTEGER,
      checked_at INTEGER,
      updated_at INTEGER NOT NULL)`,
-  `CREATE INDEX IF NOT EXISTS billing_by_customer ON billing (customer_id)`,
-];
+  `CREATE INDEX IF NOT EXISTS ${t}_by_customer ON ${t} (customer_id)`,
+]);
 
 const PAID = new Set(["active", "past_due"]);
 const DAY_MS = 86400000;
 
 export const billingOn = (env) => !!(env.DODO_API_KEY && env.DODO_PRODUCT_MONTH);
+const live = (env) => env.DODO_MODE === "live";
+// Billing everyone can see (the landing page's price line): live mode only.
+export const billingPublic = (env) => billingOn(env) && live(env);
+const table = (env) => live(env) ? "billing" : "billing_test";
+// In test mode, only TEST_EMAILS grown-ups have billing at all.
+const billedEmail = (env, email) => live(env) || listed(env.TEST_EMAILS, email);
 
 function limits(env) {
   const days = Number(env.TRIAL_DAYS);
@@ -61,27 +73,28 @@ export function price(env) {
   return { label: `${money(Number(env.PRICE_CENTS) || 199)}/month`, year };
 }
 
-function freeEmail(env, email) {
-  if (!email || !env.FREE_EMAILS) return false;
-  return String(env.FREE_EMAILS).toLowerCase().split(/[\s,]+/).includes(String(email).toLowerCase());
+function listed(list, email) {
+  if (!email || !list) return false;
+  return String(list).toLowerCase().split(/[\s,]+/).includes(String(email).toLowerCase());
 }
 
 async function billingRow(env, parentId) {
-  let row = await env.DB.prepare("SELECT * FROM billing WHERE user_id = ?").bind(parentId).first();
+  const t = table(env);
+  let row = await env.DB.prepare(`SELECT * FROM ${t} WHERE user_id = ?`).bind(parentId).first();
   if (!row) {
     const now = Date.now();
-    await env.DB.prepare("INSERT OR IGNORE INTO billing (user_id, trial_started_at, updated_at) VALUES (?, ?, ?)")
+    await env.DB.prepare(`INSERT OR IGNORE INTO ${t} (user_id, trial_started_at, updated_at) VALUES (?, ?, ?)`)
       .bind(parentId, now, now).run();
-    row = await env.DB.prepare("SELECT * FROM billing WHERE user_id = ?").bind(parentId).first();
+    row = await env.DB.prepare(`SELECT * FROM ${t} WHERE user_id = ?`).bind(parentId).first();
   }
   return row;
 }
 
 // What this family can use in Trace, for /api/me.
 export async function access(env, parentId, email) {
-  if (!billingOn(env)) return { plan: "free" };
+  if (!billingOn(env) || !billedEmail(env, email)) return { plan: "free" };
   const { label, year } = price(env);
-  if (freeEmail(env, email)) return { plan: "paid", price: label, priceYear: year };
+  if (live(env) && listed(env.FREE_EMAILS, email)) return { plan: "paid", price: label, priceYear: year };
   const lim = limits(env);
   let row = await billingRow(env, parentId);
   const now = Date.now();
@@ -94,7 +107,7 @@ export async function access(env, parentId, email) {
       row = await billingRow(env, parentId);
     } catch (err) {
       console.error("Dodo check failed", err);
-      await env.DB.prepare("UPDATE billing SET checked_at = ? WHERE user_id = ?").bind(now, parentId).run();
+      await env.DB.prepare(`UPDATE ${table(env)} SET checked_at = ? WHERE user_id = ?`).bind(now, parentId).run();
     }
   }
   const manage = !!row.customer_id;
@@ -112,7 +125,7 @@ export async function access(env, parentId, email) {
 // Trace time counts against the trial minutes (the whole family's).
 export function countTrialTime(env, parentId, seconds) {
   if (!billingOn(env)) return null;
-  return env.DB.prepare("UPDATE billing SET trial_seconds = trial_seconds + ? WHERE user_id = ?").bind(seconds, parentId);
+  return env.DB.prepare(`UPDATE ${table(env)} SET trial_seconds = trial_seconds + ? WHERE user_id = ?`).bind(seconds, parentId);
 }
 
 // ---------- Routes ----------
@@ -121,7 +134,7 @@ export function countTrialTime(env, parentId, seconds) {
 export async function handleBilling(request, env, url, user, reply) {
   const path = url.pathname;
   if (request.method !== "POST") return null;
-  if (!billingOn(env)) return reply({ error: "Billing isn't set up" }, 503);
+  if (!billingOn(env) || !billedEmail(env, user.email)) return reply({ error: "Billing isn't set up" }, 503);
   const parentId = user.parentId;
   const row = await billingRow(env, parentId);
   const origin = url.origin;
@@ -184,7 +197,7 @@ async function ownedBy(env, sub, parentId, email) {
   if (account > 0) return account === parentId;
   const customer = sub.customer && sub.customer.customer_id;
   if (customer) {
-    const row = await env.DB.prepare("SELECT user_id FROM billing WHERE customer_id = ?").bind(customer).first();
+    const row = await env.DB.prepare(`SELECT user_id FROM ${table(env)} WHERE customer_id = ?`).bind(customer).first();
     if (row) return row.user_id === parentId;
   }
   return !!(email && sub.customer && String(sub.customer.email).toLowerCase() === String(email).toLowerCase());
@@ -207,7 +220,7 @@ export async function handleWebhook(request, env, reply) {
     let parentId = Number(sub.metadata && sub.metadata.account);
     if (!(parentId > 0)) {
       const customer = sub.customer && sub.customer.customer_id;
-      const row = customer && await env.DB.prepare("SELECT user_id FROM billing WHERE customer_id = ?").bind(customer).first();
+      const row = customer && await env.DB.prepare(`SELECT user_id FROM ${table(env)} WHERE customer_id = ?`).bind(customer).first();
       parentId = row && row.user_id;
     }
     if (parentId > 0) await saveSubscription(env, parentId, sub);
@@ -223,7 +236,7 @@ async function saveSubscription(env, parentId, sub) {
   const now = Date.now();
   await billingRow(env, parentId);
   await env.DB.prepare(
-    `UPDATE billing SET customer_id = ?, subscription_id = ?, status = ?, period_end = ?, checked_at = ?, updated_at = ?
+    `UPDATE ${table(env)} SET customer_id = ?, subscription_id = ?, status = ?, period_end = ?, checked_at = ?, updated_at = ?
      WHERE user_id = ?`)
     .bind(customer || null, sub.subscription_id, sub.status, Number.isFinite(end) ? end : null, now, now, parentId).run();
 }
