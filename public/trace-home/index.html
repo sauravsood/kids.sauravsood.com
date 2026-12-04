@@ -23,8 +23,7 @@
   <style>
     .hero { --tint: #ffe3b8; }
     .go { background: #ff9f1c; color: #3a3f4b; }
-    .price { margin: 18px 0 0; font-size: 17px; line-height: 1.45; }
-    .price[hidden] { display: none; }
+    .legal-links a { margin-right: 14px; }
   </style>
 </head>
 <body>
@@ -45,7 +44,6 @@
           <svg viewBox="0 0 24 24"><path d="M5 12 H19 M13 6 L19 12 L13 18"/></svg>
           Start
         </a>
-        <p id="price" class="price" hidden></p>
       </div>
       <div class="art">
         <svg viewBox="0 0 200 160" aria-hidden="true">
@@ -79,16 +77,23 @@
         <li><span><b>Calm</b>No ads, no streaks, nothing shared publicly. Today's time is always in view.</span></li>
       </ul>
     </section>
+
+    <!-- Pricing is plain text so anyone (and Dodo's review) can read it
+         without signing in. Keep it equal to PRICE_CENTS, YEAR_PRICE_CENTS,
+         TRIAL_DAYS and TRIAL_MINUTES in wrangler.jsonc and the Dodo products. -->
+    <section class="look" id="pricing">
+      <h3>Pricing</h3>
+      <ul>
+        <li><span><b>Free to try</b>Every animal for 7 days or 60 minutes of tracing, whichever comes first.</span></li>
+        <li><span><b>$1.99 a month or $14.99 a year</b>For the whole family, in US dollars. Cancel any time.</span></li>
+        <li><span><b>Starter animals stay free</b>After the trial, a few animals stay open without paying.</span></li>
+      </ul>
+    </section>
+
+    <footer class="credits legal-links">
+      <p><a href="/legal/terms/">Terms</a><a href="/legal/privacy/">Privacy</a><a href="/legal/refunds/">Refunds and cancelling</a><a href="mailto:admin@bellaescapades.com">admin@bellaescapades.com</a></p>
+      <p>Made by Saurav Sood. Subscriptions are sold through Dodo Payments, our merchant of record.</p>
+    </footer>
   </main>
-  <script>
-    // The price line shows once billing is switched on (src/billing.js).
-    fetch("/api/config").then((r) => r.json()).then(({ billing }) => {
-      if (!billing) return;
-      const trial = billing.trialMinutes ? `${billing.trialDays} days or ${billing.trialMinutes} minutes of tracing` : `${billing.trialDays} days`;
-      const el = document.getElementById("price");
-      el.textContent = `Free for ${trial}, whichever comes first. Then ${billing.priceYear ? `${billing.price} or ${billing.priceYear}` : billing.price} for the whole family, and the starter animals stay free.`;
-      el.hidden = false;
-    }).catch(() => {});
-  </script>
 </body>
 </html>

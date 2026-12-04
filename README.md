@@ -78,6 +78,13 @@ Apps built by someone else live in `public/<slug>/app/`, next to their landing p
 4. Settings → Business: brand name, support email, and allow `trace.sauravsood.com` as a return URL domain if asked.
 5. Test with `DODO_MODE` `test` first (put your own email in the secret `TEST_EMAILS`). Then make the live products and live webhook, set the live key and webhook secret, put the live product ids in `wrangler.jsonc` and set `DODO_MODE` to `live`.
 
+### Policies and pricing page (Trace)
+
+- Dodo checks Trace's public site before approving live payments: pricing with the billing interval, Terms, a Privacy Policy, a Refund and Cancellation Policy, and a contact email, all visible without signing in.
+- Pages: `public/legal/terms/`, `public/legal/privacy/`, `public/legal/refunds/` (style in `public/legal/legal.css`), served at `trace.sauravsood.com/legal/…` (allowed on Trace's host in `hostRedirect`). Support email: admin@bellaescapades.com.
+- The landing page (`public/trace-home/`) has a plain-text Pricing section and a footer linking the three pages and the support email. The price and trial there are written out, so keep them equal to `PRICE_CENTS`, `YEAR_PRICE_CENTS`, `TRIAL_DAYS`, `TRIAL_MINUTES` and the Dodo products. The paywall's grown-up part links the three pages too.
+- If anything changes that the pages describe (what's stored, who processes it, prices, refund window), update the page and its "Last updated" date.
+
 ### Time spent (Trace)
 
 - The top bar shows the current child's time **today**, like Apple Screen Time and Google Family Link: it starts again at the device's local midnight. Time only counts while Trace is visible and touched in the last 3 minutes.
